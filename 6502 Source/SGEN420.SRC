@@ -178,12 +178,12 @@ SCTP	EPZ $B0	section type
 
 SWTP	EPZ $B2	Swap-type
 TPNO	EPZ $B3	type no.
-LBf	EPZ $B4	Label flag
+LBf	EPZ $B4	Label flag sets label search routine
 STKV	EPZ $B5	Stack-save
 ANf	EPZ $B6	Address not found
 ADR1OF	EPZ $B7	ADR1 offset flag
 XSAV	EPZ $B8	Save X register
-PRF	EPZ $B9	printer flag
+AtaPRf	EPZ $B9	printer flag
 PREPf	EPZ $BA	Prepare-flag
 AOf	EPZ $BB	Address offest flag: 0:+  1:-
 SEF	EPZ $BC
@@ -360,7 +360,7 @@ adjLP	LDA LS,Y		Make space for "D:"
 	STA LS
 	LDA ':'
 	STA LS+1
-.define FL_NAME2 0 	show filename
+.define FL_NAME2 1 	show filename
 .if FL_NAME2
 *	STX NML
 	LDY #0
@@ -373,23 +373,6 @@ adjLP	LDA LS,Y		Make space for "D:"
 	PRL 
 .endif	
 adjND	RTS	
-
-*adjND	LDX #$20		screen
-*	MovlBX ICBLEN,$20
-*	ICBadrl LS
-*	ComCiov CPTXTR		wr filename
-
-*adjND	LDY #0		write filename
-*adj1	LDA LS,Y
-*	PTCH
-*	INY
-*	CPY NML
-*	BNE adj1
-	
-*	GETC
-*
-*	RTS
-*********************************************************
 
 
 
@@ -589,7 +572,7 @@ loop	    DEC A1		fill with $FF
 	  JMP IOERR
 
 skip	ComCiov CCLOSE
-DSI1	MovlB PRF,0
+DSI1	MovlB AtaPRf,0
 	STA CRSINH
 	STA DSPFLG
 	STA PREPf
@@ -2398,7 +2381,7 @@ FA	WDLN		del line
 	LDX #$20		screen
 	MovlBX ICBLEN,$20
 	ICBadrl FLV
-	ComCiov CPTXTR		wr filename
+	ComCiov CPTXTR	wr filename
 	FINS
 loop	  MovaW BTC,NDAD
 	  IncW BTC
@@ -2460,7 +2443,7 @@ BinTy	PTDFB
 *** Open printer, 8: write 
 OPENPR	OpenX $70,8,'P'
 	BMI PER
-	INC PRF		Set flag for atari printer.
+	INC AtaPRf		Set flag for atari printer.
 	RTS
 PER	JMP IOERR
 * J.JUNK?
@@ -2501,7 +2484,7 @@ GGO	MovlB ROWCRS,23
 	  CMP #EOL
 	  BNE skip
 	
-	    OPENPR		PRF = 1
+	    OPENPR	AtaPRf = 1	Atari printer
 CDD	    JMP API	
 	
 skip	LDY #$FF		is there a type char?
@@ -3054,7 +3037,7 @@ FADR1A	LDA SKA			push ska
 FLAERR	LDY #$D
 JIOERR	JMP IOERR
 
-*** insert label into table
+*** insert label into table. ZLB, TLB etc, in Z20
 INSlabAD	FlabAD
 	BCS IRND
 
@@ -3122,12 +3105,11 @@ INSlabAD	FlabAD
 
 IRND	RTS
 *
-.define NEW_FLABAD 1
+.define NEW_FLABAD 0	original FlabAD is faster!!!
 .if NEW_FLABAD
 PNT	EPZ A2
 
-*** Find label address SKA in sorted symbol table
-
+*** Find label address SKA in sorted label table. ZLB, TLB etc, in Z20
 FlabAD  LDY #0
         STY A1
         LDA (Z20),Y
@@ -3384,7 +3366,7 @@ PRL1	Cmpl NWASV,$A
 	LDA #$A
 PRL11	PTCH
 
-PRL3	LDA PRF
+PRL3	LDA AtaPRf
 	BEQ +
 	  MovlB ROWCRS,19
 	  PRINT
@@ -3397,7 +3379,7 @@ PRL3	LDA PRF
 endif	LDA DFG		write to disk?
 	BNE PRL5
 
-	LDA PRF		to Atari printer
+	LDA AtaPRf		to Atari printer
 	BEQ PRND
 
 	MovlB ROWCRS,19	Atari Printer. Get line from screen
@@ -3469,7 +3451,7 @@ IOERR	STY ERNO
 
 IE6	MovaW ADR,ADRV
 	CPY #128
-	LBEQ JINP
+	BEQ JINP
 
 	LDA HILOFG
 	BEQ IE9
@@ -4243,8 +4225,16 @@ OPF1	LDA SMB,Y	".SMB" or ".SRC"
 
 
 .define FL_NAME 1 	show filename
+
 .if FL_NAME
-	LDA #CRSUP
+	LDA LS		not P:
+	CMP 'P'
+	BNE +
+	LDA LS+1
+	CMP ':'
+	BEQ skip
+	
++	LDA #CRSUP
 	PTCH
 	STX NML
 	LDY #0
@@ -4254,9 +4244,10 @@ OPF1	LDA SMB,Y	".SMB" or ".SRC"
 	  CPY NML	OldLen
 	  BNE -
 	  
-	PRL 
+	PRL
+*skip	
 .endif	
-	LDX #$10
+skip	LDX #$10
 	ICBadrl LS
 	OPR
 	BMI SER
@@ -4720,22 +4711,22 @@ ID	JMP DSI
 
 *** List DIR
 IINDEX	CLC
-	LDA AD		drive #
+	LDA AD		drive #, 0 if no input
 	ADC '0'		convert to ascii
 	STA D0+1		insert in file name
 
 	LDX #$10
 	MovlBX ICAX1,6	directory
-	ICBadrl D0
+	MovlWX ICBADR,D0
 	OPR
 	BMI IER
 
-I1	ILN
+loop	ILN
 	DEC ROWCRS
 	MovlB COLCRS,19	2nd column
 	ILN
 	CONSOLR
-	JMP I1
+	JMP loop
 
 IER	JMP IOERR
 *
@@ -5334,7 +5325,7 @@ RDFG	DFB 0
 ERR	LDY #9
 	JMP IOERR
 	
-CONtyERR LDY $36	Error-- Constant is being treated as an address
+CONtyERR LDY $36	Error-- Constant is being interpreted as a page zero address
 	JMP IOERR
 
 ***U.Utility
@@ -5405,25 +5396,24 @@ C21	PTSTR
 	  adjstDX
 	  LDA LS
 	  CMP 'D'	filename + entered
-	  BEQ C6
+	  BEQ skip
 	  RTS
 
 
-+	LDA FLV		no input
++	LDA FLV		Use FLV if no input
 	CMP 'D'
 	BEQ +
 
-	  LDY #$A5
+	  LDY #$A5	Invalid filename
 	  JMP IOERR
 
-
-+	LDY #14
-C5	LDA FLV,Y
++	LDY #14		Dx:FILENAME.EXT length=15
+loop	LDA FLV,Y	LS <- FLV
 	STA LS,Y
 	DEY
-	BPL C5
+	BPL loop
 
-C6	LDX #$60
+skip	LDX #$60
 	LDA #CCLOSE
 	CIOVR
 
