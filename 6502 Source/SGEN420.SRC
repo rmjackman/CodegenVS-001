@@ -35,7 +35,7 @@
 .if W1_DD
 	DSKIMAGE W1_DD.XFD 	TURBO DOS DD Sourcgen loads
 	SAVEAS SG.LOA		Not AUTORUN.SYS when using TURBODOS!!!
-U_up_up_RET_T	EPZ 6 FT.LOA^MFFFF^OT.SMB^Y.A1245^H/P:	
+U_up_up_RET_T	EPZ 6 FT.LOA^MFFFF^OT.SMB^Y.A1245^H/P:
 U_up_up_RET_SG	EPZ 7 FSG.LOA^M400^OSCGEN420.SMB^Y.A1245^H/P:
 
 .else
@@ -88,7 +88,7 @@ UTILITY_up_up_RETURN	EPZ 7	FAUTORUN.SYS^.3^M400^.A1245^H/P:
 	INCLUDE if_while_macros.src
 	INCLUDE Macros.SRC
 ***************************************************************
-XXX	EQU $58	*increase by 1 for extra page in the segment at ORG 5100
+XXX	EQU $59	*increase by 1 for extra page in the segment at ORG 5100
 *		*The size of the symbol table will be decreased by one page.
 ***************************************************************
 COPN	EQU 3	Disk open
@@ -376,7 +376,7 @@ adjND	RTS
 
 
 
-*segment 2200 4BF1
+*segment 2200 4BB9
 
 *Display list $4C20
 *SAVMSK $4C40 to $4FFF (screen RAM)
@@ -418,20 +418,20 @@ PKT	DFB 9	COLOR1
 	DFB 20	KRPDEL
 	DFB 3	KEYREP	
 *** 'write-only' registers between $D000 and $D4FF. set by H.HEAD
-DLB	DFB XXX		58
+DLB	DFB XXX		59
 DLE	DFW 0
 *** Head Label table begin Hi byte
-ZLB	DFB XXX+1		59
+ZLB	DFB XXX+1		60
 ZLE	DFW 0
-BLB	DFB XXX+4		5c
+BLB	DFB XXX+4		5D
 BLE	DFW 0
 *** J-label table begin Hi byte
-JLB	DFB XXX+$C		64	
+JLB	DFB XXX+$C		65	
 *** J-label # bytes in use
 JLE	DFW 0
-TLB	DFB XXX+$11	67
+TLB	DFB XXX+$11	68
 TLE	DFW 0
-SYMTAB	DFB XXX+$17	70
+SYMTAB	DFB XXX+$17	71
 *** symbol table length
 SYTL	DFW 0
 RAMTOPSV	DFB $BC		Don't change this!
@@ -2907,7 +2907,7 @@ skip	LDX #0
 	    BNE -
 MMD	RTS
 
-.define NEWFLA 1
+.define NEWFLA 0
 .if NEWFLA
 
 *** Find Label address SKA in symtab. Not found:0, label:1, no label:128
@@ -2944,7 +2944,7 @@ CONSTERR	    JMP IOERR
 	    BEQ LOW
 	    BCS FLAMISS
 *** Y=0
-LOW	  DEY
+LOW	  DEY		Y = #0
 	  LDA (ADR1),Y
 	  CMP SKA
 	  BEQ FLACAND
@@ -2961,7 +2961,7 @@ FLOF	  MovaW PVA,ADR1		save current ADR1
 	  LDA (ADR1),Y		entry length
 	  CMP #5
 	  BEQ FLOFSK		sectype only
-	  LDY #4
+	  INY			#4
 	  LDA (ADR1),Y
 	  CMP ';'
 	  BEQ FLOFSK		comment only
@@ -2972,14 +2972,14 @@ FLOF	  MovaW PVA,ADR1		save current ADR1
 	  LDA SKA
 	  SBC (ADR1),Y
 	  TAX
-	  INY
+	  INY			#1
 	  LDA SKA+1
 	  SBC (ADR1),Y
 	  BNE FLOFSK		difference > 255
 
 *** Compare difference with permitted positive offset
 	  TXA
-	  LDY #2
+	  INY			#2
 	  CMP (ADR1),Y
 	  BCC FLOFSV
 	  BNE FLOFSK
@@ -5431,15 +5431,7 @@ FLerrTb	ASC \ \
 
 
 
-OPCtab	ASC " ? ANDASLBCCBCSBEQBITBMI
-	ASC "BNEBPLBRKBVCBVSCLCCLDCLI
-	ASC "CLVCMPCPXCPYDECDEXDEYEOR
-	ASC "INCINXINYJMPJSRLDALDXLDY
-	ASC "LSRNOPORAPHAPHPPLAPLPROL
-	ASC "RORRTIRTSSBCSECSEDSEISTA
-	ASC "STXSTYTAXTAYTSXTXATXSTYA
-	ASC "ADC"			;171 bytes
-*
+
 
 *** Menu A to U
 MenTab	ASC \ADDRESS/symbol-search\
@@ -5484,7 +5476,15 @@ HATABS	EQU $31A
 FSEC	EQU $34C		ICAX3,X
 FBYT	EQU $34E		ICAX5,X
 
-
+OPCtab	ASC " ? ANDASLBCCBCSBEQBITBMI
+	ASC "BNEBPLBRKBVCBVSCLCCLDCLI
+	ASC "CLVCMPCPXCPYDECDEXDEYEOR
+	ASC "INCINXINYJMPJSRLDALDXLDY
+	ASC "LSRNOPORAPHAPHPPLAPLPROL
+	ASC "RORRTIRTSSBCSECSEDSEISTA
+	ASC "STXSTYTAXTAYTSXTXATXSTYA
+	ASC "ADC"			;171 bytes
+*
 SECSZ	DFB 125
 *** output menu item offsets
 MTAB	DFB 10,30,10,10,10,20,10,10,0
