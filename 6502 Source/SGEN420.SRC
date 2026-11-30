@@ -166,7 +166,7 @@ TV	EPZ $9E
 GTC	EPZ $A0	Main menu get char(A-U, f.keys)
 HF	EPZ $A1
 LSsav	EPZ $A2
-
+PVAdr1sm	EPZ $A3	Previous ADR1 with symbol
 
 Zf	EPZ $A7	head flag, parse EQU, EPZ
 CONSTFG	EPZ $A8	constants flag eg. COPN EQU 3
@@ -376,7 +376,7 @@ adjND	RTS
 
 
 
-*segment 2200 4BDC
+*segment 2200 4BF1
 
 *Display list $4C20
 *SAVMSK $4C40 to $4FFF (screen RAM)
@@ -2145,6 +2145,50 @@ WRAD	PHW
 *** No Error--Label + prepared
 AN3D	RTS
 
+
+.if NEWFLA
+*** Put offset
+PTOFS	LDA AOf
+	BNE PTmiOf
+
+* Put positive offset
+
+	DETZ
+
+	LDA PREPf
+	BEQ +
+
+	  JMP CPHL
+
++	WADNM
+	BCS +
+
+	  WRAD
+
++	PutS \+\
+	MovaW SKA,SKAV
+	SEC
+	LDA SKA
+	SBC CANDAD
+	JMP PHB
+
+PTmiOf	MovPZ SKA,ADR1
+
+	DETZ
+	WADNM
+	BCS +
+
+	  WRAD
+
++	PutS \-\
+	MovaW SKA,SKAV
+	SEC
+	LDY #0
+	LDA (ADR1),Y
+	SBC SKA
+	JMP PHB
+.else
+
 *** Put offset
 PTOFS	LDA AOf
 	BNE PTmiOf
@@ -2171,7 +2215,7 @@ PTOFS	LDA AOf
 	LDA SKA
 	SBC (PVA),Y
 	JMP PHB
-
+*
 PTmiOf	MovPZ SKA,ADR1
 
 	DETZ
@@ -2187,7 +2231,7 @@ PTmiOf	MovPZ SKA,ADR1
 	LDA (ADR1),Y
 	SBC SKA
 	JMP PHB
-	
+.endif	
 *** 1.address
 FG1	DFB 128
 *** 2.comment
@@ -2215,7 +2259,7 @@ fPERIOD	WDBS
 	LDA MENU,Y
 	STA (SAVMSK),Y
 	INY
-	CPY #160
+	CPY #160		top four lines of screen
 	BNE -
 *** Output-menu loop
 GETLP	MovaW ADR1,SAVMSK
@@ -2862,6 +2906,158 @@ skip	LDX #0
 	    BNE -
 MMD	RTS
 
+.define NEWFLA 1
+.if NEWFLA
+CANDAD	DFW 0	; Candidate address
+CANDPTR	DFW 0	; Candidate symbol-table entry pointer
+OFSMAX	DFB 0		maximum positive offset
+*** Find Label address SKA in symtab. Not found:0, label:1, no label:128
+FLA	MovlB ANf,0
+	STA PVA+1
+	STA SEF
+	STA CANDPTR
+	STA CANDPTR+1
+*** long loop
+loop	LDA SCTP
+	CMP ']'
+	BNE +
+*** Check constant is one byte
+	  LDA AD+1
+	  BEQ skip
+	  LDY #$13	VALUE>BYTE
+	  BNE CONSTERR
+
+skip	  CKCONSTY
+	  LBNE NOTF	if next symbol not a constant
+
++	CA1MX
+	  BCC +
+	  LBEQ NOTF1
+	  LBCS FLAMISS
+
+	    LDY #$33
+CONSTERR	    JMP IOERR
+*** SKAw == (ADR1)?
++	  LDY #1
+	  LDA (ADR1),Y
+	  CMP SKA+1
+	  BCC FLOF
+	    BEQ LOW
+	    LBCS FLAMISS
+*** Y=0
+LOW	  DEY
+	  LDA (ADR1),Y
+	  CMP SKA
+	  BEQ FLACAND
+	  BCS FLAMISS
+*** Find positive offset
+FLOF	  MovaW PVA,ADR1		save current ADR1
+	  LDY #2
+	  LDA (ADR1),Y		offset
+	  BMI FLOFSK		negative offset
+	  AND #$7F
+	  BEQ FLOFSK		zero offset
+	  STA OFSMAX
+
+*** Check entry type
+	  LDY #3
+	  LDA (ADR1),Y		entry length
+	  CMP #5
+	  BEQ FLOFSK		sectype only
+	  LDY #4
+	  LDA (ADR1),Y
+	  CMP ';'
+	  BEQ FLOFSK		comment only
+
+*** Calculate SKA - entry address
+	  LDY #0
+	  SEC
+	  LDA SKA
+	  SBC (ADR1),Y
+	  TAX
+	  INY
+	  LDA SKA+1
+	  SBC (ADR1),Y
+	  BNE FLOFSK		difference > 255
+
+*** Compare difference with permitted positive offset
+	  TXA
+	  CMP OFSMAX
+	  BCC FLOFSV
+	  BEQ FLOFSV
+	  BCS FLOFSK
+
+*** Remember candidate
+FLOFSV	  LDY #0
+	  LDA (ADR1),Y
+	  STA CANDAD
+	  INY
+	  LDA (ADR1),Y
+	  STA CANDAD+1
+	  MovaW CANDPTR,ADR1	remember candidate entry
+
+*** Advance to next entry
+FLOFSK	  LDY #3
+	  MovaW ADR1,PVA		restore ADR1
+	  LDA (ADR1),Y		entry length
+	  CLC
+	  ADC ADR1		add it to ADR1
+	  STA ADR1
+	  LDA ADR1+1
+	  LBCC loop
+	    INC ADR1+1
+	    LBCS loop
+
+*** address found
+FLACAND	LDA CANDPTR
+	ORA CANDPTR+1
+	BEQ FLND
+	JMP FLUSE
+
+*** Address passed SKA or table limit
+FLAMISS	LDA CANDPTR
+	ORA CANDPTR+1
+	BEQ NOTF
+	JMP FLUSE
+
+*** End of table
+NOTF1	LDA CANDPTR
+	ORA CANDPTR+1
+	BEQ NOTF2
+	JMP FLUSE
+
+NOTF2	INC SEF
+	BNE NOTF
+
+*** Select saved candidate
+FLUSE	MovaW PVA,CANDPTR
+	MovlB ANf,0
+	RTS
+
+*** address found
+FLND	LDY #4
+	LDX #0
+*** sec type char only?
+loop	LDA TypTab,X
+	BEQ notTyCH	end of TypTab: char not found
+
+	  INX
+	  CMP (ADR1),Y
+	  BNE loop
+
+	   INC ANf	ANf is 1 if no label in entry
+	   BNE +		jmp
+
+notTyCH	MovlB ANf,128	( dec ANf. ANf is MI if label in entry
+
++	DEY		Y=3
+	LDA (ADR1),Y	
+	TAY
+	STY ADR1OF	Y=ADR1OF
+NOTF	LDA ANf		not found:0, label:1, no label:128
+	RTS
+******************************************
+.else
 *** Find Label address SKA in symtab. Not found:0, label:1, no label:128
 FLA	MovlB ANf,0
 	STA PVA+1
@@ -2947,6 +3143,7 @@ NOTF	LDA ANf		not found:0, label:1, no label:128
 NOTF1	INC SEF		= 1
 	BNE NOTF		forced branch
 ******************************************
+.endif
 	
 * $D000 to $D7FF, write-only table
 WRonlyTB	DFB 140,141,142,153,157
@@ -3758,10 +3955,12 @@ INO	MovaB LSsav,LS
 	  BEQ +
 	  CPY 'H'
 	  BEQ +
+	  CPY 'J'
+	  BEQ +
 	  CPY 'P'
-	  BNE skip		not G,T,H or P
+	  BNE skip		not G,T,H,J or P
 
-+	      MovaW AD,STAD1SV	G,T,H and P: set from-address
++	      MovaW AD,STAD1SV	G,T,H,J and P: set from-address
 
 	      CPY 'H'
 	      BNE INOm	must be 'H'
