@@ -166,7 +166,7 @@ TV	EPZ $9E
 GTC	EPZ $A0	Main menu get char(A-U, f.keys)
 HF	EPZ $A1
 LSsav	EPZ $A2
-PVAdr1sm	EPZ $A3	Previous ADR1 with symbol
+CANDPTR	EPZ $A3	candidate pointer
 
 Zf	EPZ $A7	head flag, parse EQU, EPZ
 CONSTFG	EPZ $A8	constants flag eg. COPN EQU 3
@@ -2167,9 +2167,10 @@ PTOFS	LDA AOf
 
 +	PutS \+\
 	MovaW SKA,SKAV
+	LDY #0
 	SEC
 	LDA SKA
-	SBC CANDAD
+	SBC (CANDPTR),Y
 	JMP PHB
 
 PTmiOf	MovPZ SKA,ADR1
@@ -2908,9 +2909,7 @@ MMD	RTS
 
 .define NEWFLA 1
 .if NEWFLA
-CANDAD	DFW 0	; Candidate address
-CANDPTR	DFW 0	; Candidate symbol-table entry pointer
-OFSMAX	DFB 0		maximum positive offset
+
 *** Find Label address SKA in symtab. Not found:0, label:1, no label:128
 FLA	MovlB ANf,0
 	STA PVA+1
@@ -2943,7 +2942,7 @@ CONSTERR	    JMP IOERR
 	  CMP SKA+1
 	  BCC FLOF
 	    BEQ LOW
-	    LBCS FLAMISS
+	    BCS FLAMISS
 *** Y=0
 LOW	  DEY
 	  LDA (ADR1),Y
@@ -2955,9 +2954,7 @@ FLOF	  MovaW PVA,ADR1		save current ADR1
 	  LDY #2
 	  LDA (ADR1),Y		offset
 	  BMI FLOFSK		negative offset
-	  AND #$7F
 	  BEQ FLOFSK		zero offset
-	  STA OFSMAX
 
 *** Check entry type
 	  LDY #3
@@ -2982,23 +2979,16 @@ FLOF	  MovaW PVA,ADR1		save current ADR1
 
 *** Compare difference with permitted positive offset
 	  TXA
-	  CMP OFSMAX
+	  LDY #2
+	  CMP (ADR1),Y
 	  BCC FLOFSV
-	  BEQ FLOFSV
-	  BCS FLOFSK
+	  BNE FLOFSK
 
 *** Remember candidate
-FLOFSV	  LDY #0
-	  LDA (ADR1),Y
-	  STA CANDAD
-	  INY
-	  LDA (ADR1),Y
-	  STA CANDAD+1
-	  MovaW CANDPTR,ADR1	remember candidate entry
+FLOFSV	  MovaW CANDPTR,ADR1	remember candidate entry
 
 *** Advance to next entry
 FLOFSK	  LDY #3
-	  MovaW ADR1,PVA		restore ADR1
 	  LDA (ADR1),Y		entry length
 	  CLC
 	  ADC ADR1		add it to ADR1
@@ -3006,7 +2996,7 @@ FLOFSK	  LDY #3
 	  LDA ADR1+1
 	  LBCC loop
 	    INC ADR1+1
-	    LBCS loop
+	    JMP loop
 
 *** address found
 FLACAND	LDA CANDPTR
