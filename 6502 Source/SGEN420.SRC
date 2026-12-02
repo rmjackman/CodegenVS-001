@@ -1897,11 +1897,17 @@ WC28	WRL
 WC2A	JMP APLOOP
 WC29	RTS
 
+
+LNBEGf	DFB 0
 *** Write comment
 WCM1	MovaW ADR1,ADR1V
+*	MovaW PVAV,PVA
+	MovaB LNBEGf,1
 	FADR1A
 	STA ANFV
+	DEC LNBEGf
 	MovaW ADR1V,ADR1
+*	MovaW PVA,PVAV
 
 	LDA ANf
 	BEQ skip
@@ -2040,7 +2046,7 @@ ADNM1	LDA ANf
 	BEQ AN1ND
 	BNE skip
 
-+	  ANOfst1
++	  FLineA		was ANOfst1
 	  BNE +
 
 skip	WJLTL
@@ -2907,7 +2913,54 @@ skip	LDX #0
 	    BNE -
 MMD	RTS
 
-.define NEWFLA 0
+
+*** Find exact address SKA in symbol table
+FLineA	MovlB ANf,0
+* 	STA PVA+1	no effect
+	STA SEF
+
+*** Search symbol table
+FL1LP	CA1MX
+	BCC +
+	BEQ FL1NF1
+
+	  LDY #$33
+	  JMP IOERR
+
+*** Compare entry address with SKA
++	LDY #1
+	LDA (ADR1),Y
+	CMP SKA+1
+	BCC FL1NEXT
+	BNE FL1NF
+
+	DEY
+	LDA (ADR1),Y
+	CMP SKA
+	LBEQ FLND
+	BCC FL1NEXT
+	BNE FL1NF
+
+*** Advance to next entry
+FL1NEXT	MovaW PVA,ADR1
+	LDY #3
+	LDA (PVA),Y
+	CLC
+	ADC PVA
+	STA ADR1
+	LDA PVA+1
+	ADC #0
+	STA ADR1+1
+	JMP FL1LP
+
+*** End of table
+FL1NF1	INC SEF
+	BNE FL1NF
+
+FL1NF	LDA ANf
+	RTS
+
+.define NEWFLA 1
 .if NEWFLA
 
 *** Find Label address SKA in symtab. Not found:0, label:1, no label:128
@@ -3189,8 +3242,46 @@ skip	  MovaB ADR1+1,SYMTAB	adr1 = symtab
 	
 +	DEC CONSTFG
 	FNDEPZ
-	
+
+
+.define NEWF_ADR1A 1
+.if NEWF_ADR1A	
 *** CKD000, search for SKA in symbol table
+FADR1A  LDA SKA
+        PHA
+        LDA SKA+1
+        PHA
+
+        CKD000
+        BCC +
+
+        MovlW SKA,NMIST
+        JSR FSEARCH
+        BEQ FLAERR
+
+        LDY #3
+        CLC
+        LDA ADR1
+        ADC (ADR1),Y
+        STA ADR1
+        BCC +
+
+        INC ADR1+1
+
++       PLA
+        STA SKA+1
+        PLA
+        STA SKA
+
+        JSR FSEARCH
+        RTS
+
+FSEARCH LDA LNBEGf
+        BEQ +
+        JMP FLineA
++       JMP FLA
+
+.else
 FADR1A	LDA SKA			push ska
 	PHA
 	LDA SKA+1
@@ -3220,6 +3311,7 @@ FADR1A	LDA SKA			push ska
 	FLA
 	
 	RTS
+.endif
 *** Need D40F/<SYMBOL>
 FLAERR	LDY #$D
 JIOERR	JMP IOERR
