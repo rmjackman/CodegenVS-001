@@ -35,7 +35,7 @@
 .if W1_DD
 	DSKIMAGE W1_DD.XFD 	TURBO DOS DD Sourcgen loads
 	SAVEAS SG.LOA		Not AUTORUN.SYS when using TURBODOS!!!
-U_up_up_RET_T	EPZ 6 FT.LOA^MFFFF^OT.SMB^Y.A1245^H/P:
+U_up_up_RET_T	EPZ 6 FT.LOA^M8A00^OT.SMB^Y.A1245^H/P:
 U_up_up_RET_SG	EPZ 7 FSG.LOA^M400^OSCGEN420.SMB^Y.A1245^H/P:
 
 .else
@@ -80,8 +80,8 @@ UTILITY_up_up_RETURN	EPZ 7	FAUTORUN.SYS^.3^M400^.A1245^H/P:
 * Assembly and CPFL mismatches will be shown in the LIS-file.
 
 * Use the OUT directive to create 
-*            N: Symbol table will be appended to the LIS-file. (LABEL = value)
-*            T: SOURCGEN symbol table will be appended to the LIS-file.
+*	    N: Symbol table will be appended to the LIS-file. (LABEL = value)
+*	    T: SOURCGEN symbol table will be appended to the LIS-file.
 
 	OUT T
 
@@ -623,12 +623,12 @@ API	LDA FFG
 	  F1STSEG
 	
 +	LDA AD
-         STA ADR
-         STA ADV
-         
-         LDA AD+1
-         STA ADR+1
-         STA ADV+1
+	 STA ADR
+	 STA ADV
+	 
+	 LDA AD+1
+	 STA ADR+1
+	 STA ADV+1
 	
 	LDA ZZF
 	BEQ +
@@ -681,9 +681,9 @@ APLOOP	LDX STKV
 APD	      JMP DSI
 
 skip	MovaB SKA,ADR
-         STA ADRV 	
+	 STA ADRV 	
 	MovaB SKA+1,ADR+1
-         STA ADRV+1  
+	 STA ADRV+1  
 	
 	
 	CONSOLR
@@ -2457,8 +2457,8 @@ endif	  INC CNT
 
 
 F6	LDA STAD_seg		MovaW ADR,STAD_seg
-         STA ADR 		MovaW ADRV,ADR
-         STA ADRV
+	 STA ADR 		MovaW ADRV,ADR
+	 STA ADRV
 	LDA STAD_seg+1       
 	STA ADR+1
 	STA ADRV+1
@@ -2769,11 +2769,11 @@ LLIST	INC LFG
 LND	JMP LSTADNM
 *
 INCADRw	INC ADR
-	BNE DA1
+	BNE +
 	INC ADR+1
-	BNE DA1
+	BNE +
 	INC EOFG
-DA1	RTS
++	RTS
 *** Write DBS
 WDBS	PRINT
 	DFB DBS,0	
@@ -2944,11 +2944,11 @@ FL1LP	CA1MX
 *** Advance to next entry
 FL1NEXT	MovaW PVA,ADR1
 	LDY #3
-	LDA (PVA),Y
+	LDA (ADR1),Y
 	CLC
-	ADC PVA
+	ADC ADR1
 	STA ADR1
-	LDA PVA+1
+	LDA ADR1+1
 	ADC #0
 	STA ADR1+1
 	JMP FL1LP
@@ -2961,6 +2961,7 @@ FL1NF	LDA ANf
 	RTS
 
 .define NEWFLA 1
+.define EXACTMATCH 1
 .if NEWFLA
 
 *** Find Label address SKA in symtab. Not found:0, label:1, no label:128
@@ -2976,8 +2977,8 @@ loop	LDA SCTP
 *** Check constant is one byte
 	  LDA AD+1
 	  BEQ skip
-	  LDY #$13	VALUE>BYTE
-	  BNE CONSTERR
+	    LDY #$13	VALUE>BYTE
+	    BNE CONSTERR
 
 skip	  CKCONSTY
 	  LBNE NOTF	if next symbol not a constant
@@ -3052,10 +3053,15 @@ FLOFSK	  LDY #3
 	    JMP loop
 
 *** address found
-FLACAND	LDA CANDPTR
+FLACAND
+.if EXACTMATCH
+	JMP FLND
+.else
+	LDA CANDPTR
 	ORA CANDPTR+1
 	BEQ FLND
 	JMP FLUSE
+.endif
 
 *** Address passed SKA or table limit
 FLAMISS	LDA CANDPTR
@@ -3097,6 +3103,17 @@ notTyCH	MovlB ANf,128	( dec ANf. ANf is MI if label in entry
 	LDA (ADR1),Y	
 	TAY
 	STY ADR1OF	Y=ADR1OF
+	
+.if EXACTMATCH
+	LDA ANf
+	BMI NOTF		exact address has a label
+
+	LDA CANDPTR
+	ORA CANDPTR+1
+	BEQ NOTF
+	JMP FLUSE
+.endif	
+	
 NOTF	LDA ANf		not found:0, label:1, no label:128
 	RTS
 ******************************************
@@ -3244,42 +3261,43 @@ skip	  MovaB ADR1+1,SYMTAB	adr1 = symtab
 	FNDEPZ
 
 
-.define NEWF_ADR1A 1
+.define NEWF_ADR1A 0
 .if NEWF_ADR1A	
 *** CKD000, search for SKA in symbol table
-FADR1A  LDA SKA
-        PHA
-        LDA SKA+1
-        PHA
+FADR1A	LDA SKA
+	PHA
+	LDA SKA+1
+	PHA
 
-        CKD000
-        BCC +
+	CKD000
+	BCC +
 
-        MovlW SKA,NMIST
-        JSR FSEARCH
-        BEQ FLAERR
+	MovlW SKA,NMIST
+	JSR FSEARCH
+	BEQ FLAERR
 
-        LDY #3
-        CLC
-        LDA ADR1
-        ADC (ADR1),Y
-        STA ADR1
-        BCC +
+	LDY #3
+	CLC
+	LDA ADR1
+	ADC (ADR1),Y
+	STA ADR1
+	BCC +
 
-        INC ADR1+1
+	INC ADR1+1
 
-+       PLA
-        STA SKA+1
-        PLA
-        STA SKA
++	PLA
+	STA SKA+1
+	PLA
+	STA SKA
 
-        JSR FSEARCH
-        RTS
+	JSR FSEARCH
+	RTS
 
 FSEARCH LDA LNBEGf
-        BEQ +
-        JMP FLineA
-+       JMP FLA
+	BEQ +
+*	FNDEPZ			no effect
+	JMP FLineA
++	JMP FLA
 
 .else
 FADR1A	LDA SKA			push ska
@@ -3390,121 +3408,121 @@ PNT	EPZ A2
 
 *** Find label address SKA in sorted label table. ZLB, TLB etc, in Z20
 FlabAD  LDY #0
-        STY A1
-        LDA (Z20),Y
-        STA A1+1
+	STY A1
+	LDA (Z20),Y
+	STA A1+1
 
-        CLC
-        INY
-        LDA (Z20),Y
-        ADC A1
-        STA A3
-        INY
-        LDA (Z20),Y
-        ADC A1+1
-        STA A3+1
+	CLC
+	INY
+	LDA (Z20),Y
+	ADC A1
+	STA A3
+	INY
+	LDA (Z20),Y
+	ADC A1+1
+	STA A3+1
 
-        LDA A1
-        STA PNT
-        LDA A1+1
-        STA PNT+1
+	LDA A1
+	STA PNT
+	LDA A1+1
+	STA PNT+1
 
 *** Binary search
 
 FADLP   SEC
-        LDA A3
-        SBC PNT
-        STA CNT
-        LDA A3+1
-        SBC PNT+1
-        STA CNT+1
+	LDA A3
+	SBC PNT
+	STA CNT
+	LDA A3+1
+	SBC PNT+1
+	STA CNT+1
 
 *** Have the two limits met?
 
-        LDA CNT
-        ORA CNT+1
-        BEQ FADNF
+	LDA CNT
+	ORA CNT+1
+	BEQ FADNF
 
 *** Calculate midpoint offset
 
-        LSR CNT+1
-        ROR CNT
-        LDA CNT
-        AND #$FE
-        STA CNT
+	LSR CNT+1
+	ROR CNT
+	LDA CNT
+	AND #$FE
+	STA CNT
 
 *** ADR2 = PNT + midpoint offset
 
-        CLC
-        LDA PNT
-        ADC CNT
-        STA ADR2
-        LDA PNT+1
-        ADC CNT+1
-        STA ADR2+1
+	CLC
+	LDA PNT
+	ADC CNT
+	STA ADR2
+	LDA PNT+1
+	ADC CNT+1
+	STA ADR2+1
 
 *** Compare midpoint entry with SKA
 
-        LDY #1
-        LDA (ADR2),Y
-        CMP SKA+1
-        BCC FADLOW
-        BNE FADHIGH
+	LDY #1
+	LDA (ADR2),Y
+	CMP SKA+1
+	BCC FADLOW
+	BNE FADHIGH
 
-        DEY
-        LDA (ADR2),Y
-        CMP SKA
-        BCC FADLOW
-        BEQ FADYES
+	DEY
+	LDA (ADR2),Y
+	CMP SKA
+	BCC FADLOW
+	BEQ FADYES
 
 *** Entry greater than SKA
 
 FADHIGH LDA ADR2
-        STA A3
-        LDA ADR2+1
-        STA A3+1
-        JMP FADLP
+	STA A3
+	LDA ADR2+1
+	STA A3+1
+	JMP FADLP
 
 *** Entry smaller than SKA
 
 FADLOW  CLC
-        LDA ADR2
-        ADC #2
-        STA PNT
-        LDA ADR2+1
-        ADC #0
-        STA PNT+1
-        JMP FADLP
+	LDA ADR2
+	ADC #2
+	STA PNT
+	LDA ADR2+1
+	ADC #0
+	STA PNT+1
+	JMP FADLP
 
 *** Not found: PNT is insertion position
 
 FADNF   SEC
-        LDA PNT
-        SBC #2
-        STA A3
-        LDA PNT+1
-        SBC #0
-        STA A3+1
-        CLC
-        RTS
+	LDA PNT
+	SBC #2
+	STA A3
+	LDA PNT+1
+	SBC #0
+	STA A3+1
+	CLC
+	RTS
 
 *** Found
 
 FADYES  LDA ADR2
-        STA A3
-        LDA ADR2+1
-        STA A3+1
+	STA A3
+	LDA ADR2+1
+	STA A3+1
 
-        SEC
-        LDA A3
-        SBC A1
-        STA CNT
-        LDA A3+1
-        SBC A1+1
-        STA CNT+1
+	SEC
+	LDA A3
+	SBC A1
+	STA CNT
+	LDA A3+1
+	SBC A1+1
+	STA CNT+1
 
-        SEC
-        RTS
+	SEC
+	RTS
 
 .else
 FlabAD	LDY #0
@@ -4110,9 +4128,9 @@ loop	INX
 	      CPY 'H'
 	      BNE skip
 
-	        MovaW TOA,NDADnSV
-	        MovlB NWA,$A
-	        
+		MovaW TOA,NDADnSV
+		MovlB NWA,$A
+		
 skip	MovlB NMC,$FF
 ***********************************************************************
 .endif
@@ -5487,39 +5505,39 @@ ESCchTB	DFB 27,28,29,30,31
 
 *** File error tab
 FLerrTb	ASC \ \
-         ASC \ \
-         ASC \DEV?\
-         ASC \ \
-         ASC \CMD\
-         ASC \NOP\
-         ASC \#\
-         ASC \RD ONLY\
-         ASC \END OF FILE\
-         ASC \TRUNC\
-         ASC \TIMEOUT\
-         ASC \NAK\
-         ASC \FRAME\
-         ASC \ \
-         ASC \OVERR\
-         ASC \CHCKSM\
-         ASC \DEV\
+	 ASC \ \
+	 ASC \DEV?\
+	 ASC \ \
+	 ASC \CMD\
+	 ASC \NOP\
+	 ASC \#\
+	 ASC \RD ONLY\
+	 ASC \END OF FILE\
+	 ASC \TRUNC\
+	 ASC \TIMEOUT\
+	 ASC \NAK\
+	 ASC \FRAME\
+	 ASC \ \
+	 ASC \OVERR\
+	 ASC \CHCKSM\
+	 ASC \DEV\
 	ASC /               /
 	ASC \D?:\
 	ASC \>#FILES\
-         ASC \DISK FULL\
-         ASC \I/O\
+	 ASC \DISK FULL\
+	 ASC \I/O\
 	ASC "INVALID SECTOR"
 	DFB 127,127
  ASC \<U><RET>, or COPY FILE TO NEW DISK!\
-         ASC \NAME\
-         ASC \PNT\
-         ASC \LOCKED\
-         ASC \DCMD\
-         ASC \DIR FULL\
-         ASC \FILE?\
-         ASC \PNT\
-         ASC \APND\
-         ASC \BAD SECT\
+	 ASC \NAME\
+	 ASC \PNT\
+	 ASC \LOCKED\
+	 ASC \DCMD\
+	 ASC \DIR FULL\
+	 ASC \FILE?\
+	 ASC \PNT\
+	 ASC \APND\
+	 ASC \BAD SECT\
 
 
 
@@ -6195,9 +6213,9 @@ EPZFND	RTS
 
 *** Find ADR1OF, Check ']' 
 CKCONSTY	LDY #3
-	LDA (ADR1),Y	offset
+	LDA (ADR1),Y	offset i.e entry len
 	STA ADR1OF
-	TAY		offset in Y
+	TAY		offset i.e entry len in Y
 	DEY
 	LDA (ADR1),Y	ch type
 	CMP ']'

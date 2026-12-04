@@ -25,7 +25,7 @@
 	SMTFILE T.SMB
 	SMTTOIMG 		add SMT-file to disk image.  (optional)
 	
-U_up_up_RET_T	EPZ 6 FT.LOA^MFFFF^OT.SMB^Y.A1245^H/P:
+U_up_up_RET_T	EPZ 6 FT.LOA^M8A00^OT.SMB^Y.A1245^H/P:
 U_up_up_RET_SG	EPZ 7 FSG.LOA^M400^OSCGEN420.SMB^Y.A1245^H/P:
 
 .else
