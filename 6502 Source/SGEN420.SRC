@@ -376,7 +376,7 @@ adjND	RTS
 
 
 
-*segment 2200 4BB9
+*segment 2200 4C12
 
 *Display list $4C20
 *SAVMSK $4C40 to $4FFF (screen RAM)
@@ -391,7 +391,7 @@ LN	EQU $5090	Output line
 ObtainSV	EQU $50E0	Obtained File-save
 FTV	EQU $50F0
 
-*segment 5100 57DA -- Inrease XXX by 1 to add a page of room for this segment
+*segment 5100 588A-- Inrease XXX by 1 to add a page of room for this segment
 *XXX=57  
 *  5800: DLB ------  segment 5856 -------------------- 58FF
 
@@ -466,6 +466,7 @@ ODF	DFB 0
 TBMP	DFB 0,$40,$20,$10,$08
 BGFG	DFB 1
 LODAUTFG DFB 0
+DFBf	DFB 0
 **************************************
 BEG	CLD
 
@@ -662,6 +663,7 @@ APLOOP	LDX STKV
 +	MovlB HILOFG,0
 	STA LBf
 	STA J9FG
+	STA DFBf
 	LDA FLFG
 	BEQ +
 
@@ -929,6 +931,7 @@ WSCTL	PTDFB
 WSCTL1	STA SKA
 	MovlB SKA+1,0
 	FADR1
+	
 	BPL -
 	CKCONSTY
 	BNE -
@@ -1048,9 +1051,85 @@ cont	INCADRw
 
 TXTD	RTS
 
+
+.define NEW_DFB 0
+.if NEW_DFB
+DFBCNT	DFW 0
+*** DFB Character
+DFBty   MovaB TCT,DFBLEN
+        JSR FNXTDFB
+*	MovlB DFBCNT,1
+
+
+DFBT1   DecW ADR
+        PTDFB
+
+DFBloop LDA SCTP
+        CMP '#'
+        BEQ DFBphb
+
+        LDA BYT
+        CkScrCtl
+        BEQ DFBsym
+
+        LDA BYT
+        BMI DFBphb
+
+        AND #%01100000
+        BEQ DFBphb
+
+        PutS \'\
+        LDA BYT
+        PTCH
+        PutS \'\
+        JMP NXTbyt
+
+DFBphb  LDA BYT
+        PHB
+        JMP NXTbyt
+
+DFBsym  WSCTL1
+
+NXTbyt  DEC TCT
+        BEQ +
+        
+        INCADRw		new	instead of CKNA
+        RDBYT		new
+        DEC DFBCNT	new
+        BEQ DFBchD	new
+        
+        PutS \,\
+        JMP DFBloop
+
++       INCADRw
+DFBchD  RTS
+
+
+*** Find next symbol-table record and calculate distance
+FNXTDFB LDY #3
+        LDA (ADR1),Y
+        CLC
+        ADC ADR1
+        STA ADR1
+        BCC +
+        INC ADR1+1
+
++       LDY #0
+        SEC
+        LDA (ADR1),Y
+        SBC A3
+        STA DFBCNT
+
+        INY
+        LDA (ADR1),Y
+        SBC A3+1
+        STA DFBCNT+1
+        RTS
+.else
 *** DFB Character
 DFBty	MovaB TCT,DFBLEN	length of DFB-sequence
 DFBT1	DecW ADR
+	MovlB DFBf,1
 	PTDFB
 DFBloop	LDA SCTP
 	CMP '#'
@@ -1078,17 +1157,17 @@ DFBphb	LDA BYT
 	
 DFBsym	WSCTL1
 	
-NXTbyt	DEC TCT
-	  BEQ +
+NXTbyt  DEC TCT
+        BEQ DFBEND
 
-	    CKNA
-	    BCS DFBchD
-	    PutS \,\
-	    JMP DFBloop
+          CKNA
+          BCS DFBchD
+          PutS \,\
+          JMP DFBloop
 
-+	INCADRw
-DFBchD	RTS
-	
+DFBEND  INCADRw
+DFBchD  RTS
+.endif	
 * Check next ADR
 CKNA	INCADRw
 	JMP CKNA1
@@ -1901,13 +1980,12 @@ WC29	RTS
 LNBEGf	DFB 0
 *** Write comment
 WCM1	MovaW ADR1,ADR1V
-*	MovaW PVAV,PVA
 	MovaB LNBEGf,1
 	FADR1A
 	STA ANFV
 	DEC LNBEGf
 	MovaW ADR1V,ADR1
-*	MovaW PVA,PVAV
+
 
 	LDA ANf
 	BEQ skip
@@ -2962,14 +3040,16 @@ FL1NF	LDA ANf
 
 .define NEWFLA 1
 .define EXACTMATCH 1
+.define DFB_ADJUST 1
+
 .if NEWFLA
 
 *** Find Label address SKA in symtab. Not found:0, label:1, no label:128
 FLA	MovlB ANf,0
 	STA PVA+1
 	STA SEF
-	STA CANDPTR
-	STA CANDPTR+1
+	STA CANDPTR	new (needed)
+	STA CANDPTR+1	new (needed)
 *** long loop
 loop	LDA SCTP
 	CMP ']'
@@ -2977,7 +3057,7 @@ loop	LDA SCTP
 *** Check constant is one byte
 	  LDA AD+1
 	  BEQ skip
-	    LDY #$13	VALUE>BYTE
+	    LDY #$13	Error- VALUE>BYTE
 	    BNE CONSTERR
 
 skip	  CKCONSTY
@@ -2986,7 +3066,7 @@ skip	  CKCONSTY
 +	CA1MX
 	  BCC +
 	  LBEQ NOTF1
-	  LBCS FLAMISS
+	  LBCS FLAMISS	new
 
 	    LDY #$33
 CONSTERR	    JMP IOERR
@@ -2996,21 +3076,25 @@ CONSTERR	    JMP IOERR
 	  CMP SKA+1
 	  BCC FLOF
 	    BEQ LOW
-	    BCS FLAMISS
+	    BCS FLAMISS	new
 *** Y=0
 LOW	  DEY		Y = #0
 	  LDA (ADR1),Y
 	  CMP SKA
-	  BEQ FLACAND
-	  BCS FLAMISS
-*** Find positive offset
-FLOF	  MovaW PVA,ADR1		save current ADR1
+	  LBEQ FLND	new
+	  BCS FLAMISS	new
+*** Find positive offset	new
+FLOF	MovaW PVA,ADR1		save current ADR1
+.if DFB_ADJUST
+	  LDA DFBf		ignore positive offset
+	  BNE FLOFSK
+.endif	  
 	  LDY #2
 	  LDA (ADR1),Y		offset
 	  BMI FLOFSK		negative offset
 	  BEQ FLOFSK		zero offset
 
-*** Check entry type
+*** Check entry type	new
 	  LDY #3
 	  LDA (ADR1),Y		entry length
 	  CMP #5
@@ -3053,15 +3137,10 @@ FLOFSK	  LDY #3
 	    JMP loop
 
 *** address found
-FLACAND
-.if EXACTMATCH
-	JMP FLND
-.else
-	LDA CANDPTR
-	ORA CANDPTR+1
-	BEQ FLND
-	JMP FLUSE
-.endif
+
+* EXACTMATCH
+*FLACAND	JMP FLND
+
 
 *** Address passed SKA or table limit
 FLAMISS	LDA CANDPTR
@@ -3103,16 +3182,21 @@ notTyCH	MovlB ANf,128	( dec ANf. ANf is MI if label in entry
 	LDA (ADR1),Y	
 	TAY
 	STY ADR1OF	Y=ADR1OF
-	
-.if EXACTMATCH
-	LDA ANf
-	BMI NOTF		exact address has a label
 
-	LDA CANDPTR
-	ORA CANDPTR+1
-	BEQ NOTF
-	JMP FLUSE
-.endif	
+.if EXACTMATCH
+*      .if DFB_ADJUST
+*          LDA DFBf
+*          BNE NOTF             ; DFB: exact entry has priority
+*        .endif
+
+        LDA ANf
+        BMI NOTF               ; exact entry has a label
+
+        LDA CANDPTR
+        ORA CANDPTR+1
+        BEQ NOTF
+        JMP FLUSE              ; use positive-offset candidate
+.endif
 	
 NOTF	LDA ANf		not found:0, label:1, no label:128
 	RTS
@@ -3129,7 +3213,7 @@ loop	LDA SCTP
 *** Check constant is one byte
 	  LDA AD+1
 	  BEQ skip
-	  LDY #$13	VALUE>BYTE
+	  LDY #$13	Error- VALUE>BYTE
 	  BNE CONSTERR
 	  
 skip	  CKCONSTY
@@ -5268,10 +5352,13 @@ CN33	RDBYT
 	BCS CAF
 
 	MovaW SKA,ADR
+	
 	FADR1A
+
 	BNE CAF
 
 	ANOfst1
+*	MESSAGE	
 	BNE CANF
 
 	FlbAD BLB
@@ -6319,51 +6406,64 @@ SAVV1	DFW 0
 SAVV2	DFW 0
 SAVV3	DFW 0
 SAVV4	DFW 0
+SAVV5   DFW 0
 
-MESSAGE	PHP
-	PHA
-	TXA
-	PHA
-	TYA
-	PHA
+        ORG $600
+        RTS
 
-	MovaW SAVV1,ADR1		Zf is 1 byte!!!!!
-	MovaW SAVV2,SKA
-	MovaW SAVV3,STAD_seg
-	MovaW SAVV4,NDAD
-		
-	PRL
-	PutS \ADR1=\
-	PutW ADR1
+SAVV1   DFW 0
+SAVV2   DFW 0
+SAVV3   DFW 0
+SAVV4   DFW 0
 
-	PutS \ SKA=\
-	PutW SKA
+MESSAGE PHP
+        PHA
+        TXA
+        PHA
+        TYA
+        PHA
 
-	PutS \ STAD_seg=\
-	PutW STAD_seg
-	PutS \ NDAD=\
-	PutW NDAD
-	
-	PRL
+        MovaW SAVV1,BYT
+        MovaW SAVV2,SKAV
+        MovaW SAVV3,SKA
+        MovaB SAVV4,ANf
 
-	MovaW ADR1,SAVV1
-	MovaW SKA,SAVV2
-	MovaW STAD_seg,SAVV3
-	MovaW NDAD,SAVV4
-	
+        PutS \ B=\
+        PutB BYT
+        PutS \ D=\
+        PutB DFBf
+        PRL
 
-	PLA
-	TAY
-	PLA
-	TAX
-	PLA
-	PLP
-	
-*STOP	JMP STOP	
-	
-	RTS
+        PutS \ SKA=\
+        PutW SKA
+        PutS \ SKAV=\
+        PutW SKAV
+        PutS \ ANf=\
+        PutB ANf
+        PRL
 
+        PutS \ PVA=\
+        PutW PVA
+        PutS \ PVAV=\
+        PutW PVAV
+        PutS \ ADR1=\
+        PutW ADR1
+        PutS \ AOf=\
+        PutB AOf
+        PRL
 
+        MovaW BYT,SAVV1
+        MovaW SKAV,SAVV2
+        MovaW SKA,SAVV3
+        MovaB ANf,SAVV4
+
+        PLA
+        TAY
+        PLA
+        TAX
+        PLA
+        PLP
+        RTS
 *#
 
 * --------------------------------------------------

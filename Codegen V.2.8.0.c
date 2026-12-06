@@ -2990,7 +2990,7 @@ int main(int argc, char* argv[]) {
 
 
 				if (cnt < 0 || cnt >= 21 || operno < 0 || operno >= 13)
-					error("Index out of bounds in data array");
+					error("Index out of bounds in data array. Syntax error");
 
 				if (operno == OP_ERROR)
 					error("Illegal addressing");
