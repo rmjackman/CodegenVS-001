@@ -376,7 +376,7 @@ adjND	RTS
 
 
 
-*segment 2200 4C12
+*segment 2200 4C0F
 
 *Display list $4C20
 *SAVMSK $4C40 to $4FFF (screen RAM)
@@ -1052,79 +1052,50 @@ cont	INCADRw
 TXTD	RTS
 
 
-.define NEW_DFB 0
+.define NEW_DFB 1
 .if NEW_DFB
 DFBCNT	DFW 0
 *** DFB Character
-DFBty   MovaB TCT,DFBLEN
-        JSR FNXTDFB
-*	MovlB DFBCNT,1
+DFBty	MovaB TCT,DFBLEN	length of DFB-sequence
+DFBT1	DecW ADR
+	MovlB DFBf,1
+	PTDFB
+DFBloop	LDA SCTP
+	CMP '#'
+	BEQ DFBphb
+	
+	  LDA BYT
+	  CkScrCtl
+	  BEQ DFBsym
 
+	  LDA BYT
+	  BMI DFBphb
 
-DFBT1   DecW ADR
-        PTDFB
+	    AND #%01100000
+	    BEQ DFBphb
+	
+	      PutS \'\	put character
+	      LDA BYT
+	      PTCH
+	      PutS \'\
+	      JMP NXTbyt
 
-DFBloop LDA SCTP
-        CMP '#'
-        BEQ DFBphb
-
-        LDA BYT
-        CkScrCtl
-        BEQ DFBsym
-
-        LDA BYT
-        BMI DFBphb
-
-        AND #%01100000
-        BEQ DFBphb
-
-        PutS \'\
-        LDA BYT
-        PTCH
-        PutS \'\
-        JMP NXTbyt
-
-DFBphb  LDA BYT
-        PHB
-        JMP NXTbyt
-
-DFBsym  WSCTL1
-
+DFBphb	LDA BYT
+	PHB
+	JMP NXTbyt
+	
+DFBsym	WSCTL1
+	
 NXTbyt  DEC TCT
-        BEQ +
-        
-        INCADRw		new	instead of CKNA
-        RDBYT		new
-        DEC DFBCNT	new
-        BEQ DFBchD	new
-        
-        PutS \,\
-        JMP DFBloop
+        BEQ DFBEND
 
-+       INCADRw
+          CKNA
+          BCS DFBchD
+          PutS \,\
+          JMP DFBloop
+
+DFBEND  INCADRw
 DFBchD  RTS
-
-
-*** Find next symbol-table record and calculate distance
-FNXTDFB LDY #3
-        LDA (ADR1),Y
-        CLC
-        ADC ADR1
-        STA ADR1
-        BCC +
-        INC ADR1+1
-
-+       LDY #0
-        SEC
-        LDA (ADR1),Y
-        SBC A3
-        STA DFBCNT
-
-        INY
-        LDA (ADR1),Y
-        SBC A3+1
-        STA DFBCNT+1
-        RTS
 .else
 *** DFB Character
 DFBty	MovaB TCT,DFBLEN	length of DFB-sequence
@@ -3038,11 +3009,133 @@ FL1NF	LDA ANf
 	RTS
 
 .define NEWFLA 1
-.define EXACTMATCH 1
-.define DFB_ADJUST 1
+.define DFB_ADJUST 0
 
 .if NEWFLA
 
+*** Find Label address SKA in symtab. Not found:0, label:1, no label:128
+FLA	MovlB ANf,0
+	STA PVA+1
+	STA SEF
+	STA CANDPTR
+	STA CANDPTR+1
+*** long loop
+loop	LDA SCTP
+	CMP ']'
+	BNE notConst
+*** Check constant is one byte
+	LDA AD+1
+	BEQ +
+	LDY #$13	Error- VALUE>BYTE
+CONSTERR	JMP IOERR
++	CKCONSTY
+	LBNE NOTF	if next symbol not a constant
+notConst	CA1MX
+	BCC compare
+	LBEQ NOTF1
+	LBCS FLAMISS
+*	    LDY #$33
+compare	LDY #1
+	LDA (ADR1),Y
+	CMP SKA+1
+	BCC FLOF
+	BNE FLAMISS
+	DEY
+	LDA (ADR1),Y
+	CMP SKA
+	BEQ FLND
+	BCS FLAMISS
+*** Find positive offset
+FLOF	MovaW PVA,ADR1		save current ADR1
+.if DFB_ADJUST
+	LDA DFBf		ignore positive offset
+	BNE next
+.endif
+	LDY #2
+	LDA (ADR1),Y		offset
+	BMI next		negative offset
+	BEQ next		zero offset
+*** Check entry type
+	LDY #3
+	LDA (ADR1),Y		entry length
+	CMP #5
+	BEQ next		sectype only
+	INY			#4
+	LDA (ADR1),Y
+	CMP ';'
+	BEQ next		comment only
+*** Calculate SKA - entry address
+	LDY #0
+	SEC
+	LDA SKA
+	SBC (ADR1),Y
+	TAX
+	INY			#1
+	LDA SKA+1
+	SBC (ADR1),Y
+	BNE next		difference > 255
+*** Compare difference with permitted positive offset
+	TXA
+	INY			#2
+	CMP (ADR1),Y
+	BCC saveCand
+	BNE next
+*** Remember candidate
+saveCand	MovaW CANDPTR,ADR1	remember candidate entry
+*** Advance to next entry
+next	LDY #3
+	LDA (ADR1),Y		entry length
+	CLC
+	ADC ADR1		add it to ADR1
+	STA ADR1
+	BCC +
+	INC ADR1+1
++	JMP loop
+*** Address passed SKA or table limit
+FLAMISS	LDA CANDPTR
+	ORA CANDPTR+1
+	BEQ NOTF
+	JMP FLUSE
+*** End of table
+NOTF1	LDA CANDPTR
+	ORA CANDPTR+1
+	BEQ NOTF2
+	JMP FLUSE
+NOTF2	INC SEF
+	BNE NOTF
+*** Select saved candidate
+FLUSE	MovaW PVA,CANDPTR
+	MovlB ANf,0
+	RTS
+*** address found
+* EXACTMATCH
+*FLACAND	JMP FLND
+FLND	LDY #4
+	LDX #0
+typloop	LDA TypTab,X
+	BEQ noTyp	end of TypTab: char not found
+	INX
+	CMP (ADR1),Y
+	BNE typloop
+	INC ANf		ANf is 1 if no label in entry
+	BNE gotLen
+noTyp	MovlB ANf,128	ANf is MI if label in entry
+gotLen	DEY		Y=3
+	LDA (ADR1),Y
+	TAY
+	STY ADR1OF	Y=ADR1OF
+
+	LDA ANf
+	BMI NOTF		exact entry has a label
+	LDA CANDPTR
+	ORA CANDPTR+1
+	BEQ NOTF
+	JMP FLUSE		use positive-offset candidate
+
+NOTF	LDA ANf		not found:0, label:1, no label:128
+	RTS
+******************************************
+.else
 *** Find Label address SKA in symtab. Not found:0, label:1, no label:128
 FLA	MovlB ANf,0
 	STA PVA+1
@@ -3160,100 +3253,11 @@ gotLen	DEY		Y=3
 *          BNE NOTF             ; DFB: exact entry has priority
 *        .endif
 	LDA ANf
-	BMI NOTF		exact entry has a label
-	LDA CANDPTR
-	ORA CANDPTR+1
-	BEQ NOTF
-	JMP FLUSE		use positive-offset candidate
+	BMI NOTF		exact entry has a label -> reject
+	; label-less exact match (ANf=1) is kept -> falls through to NOTF
 .endif
 NOTF	LDA ANf		not found:0, label:1, no label:128
 	RTS
-******************************************
-.else
-*** Find Label address SKA in symtab. Not found:0, label:1, no label:128
-FLA	MovlB ANf,0
-	STA PVA+1
-	STA SEF
-*** long loop
-loop	LDA SCTP
-	CMP ']'
-	BNE +
-*** Check constant is one byte
-	  LDA AD+1
-	  BEQ skip
-	  LDY #$13	Error- VALUE>BYTE
-	  BNE CONSTERR
-	  
-skip	  CKCONSTY
-	  BNE NOTF	if next symbol not a constant
-
-+	CA1MX
-	  BCC +
-	  BEQ NOTF1
-
-	    LDY #$33
-CONSTERR	    JMP IOERR
-*** SKAw == (ADR1)?
-+	  LDY #1
-	  LDA (ADR1),Y
-	  CMP SKA+1
-	  BCC FLOF
-	    BEQ LOW
-	    BCS NOTF
-*** Y=0
-LOW	  DEY
-	  LDA (ADR1),Y
-	  CMP SKA
-	  BEQ FLND
-	  BCS NOTF
-*** Find offset
-.define FLOFINIT 0
-.if FLOFINIT
-FLOF	  LDY #2
-	  LDA (ADR1),Y		offset
-	  BEQ +
-
-	    MovaW PVA,ADR1	remember if found
-	    
-+	  INY			#3
-.else
-FLOF	  LDY #3
-	  MovaW PVA,ADR1		save ADR1 in PVA
-.endif
-	  LDA (ADR1),Y		entry length
-	  CLC
-	  ADC ADR1		add it to ADR1
-	  STA ADR1
-	  LDA ADR1+1
-	  BCC loop
-	    INC ADR1+1
-	    BCS loop
-	    
-*** address found
-FLND	LDY #4
-	LDX #0
-*** sec type char only?
-loop	LDA TypTab,X
-	BEQ notTyCH	end of TypTab: char not found
-
-	  INX
-	  CMP (ADR1),Y
-	  BNE loop
-
-	   INC ANf	ANf is 1 if no label in entry
-	   BNE +		jmp
-
-notTyCH	MovlB ANf,128	( dec ANf. ANf is MI if label in entry
-
-+	DEY		Y=3
-	LDA (ADR1),Y	
-	TAY
-	STY ADR1OF	Y=ADR1OF
-NOTF	LDA ANf		not found:0, label:1, no label:128
-	RTS
-	
-NOTF1	INC SEF		= 1
-	BNE NOTF		forced branch
 ******************************************
 .endif
 	
