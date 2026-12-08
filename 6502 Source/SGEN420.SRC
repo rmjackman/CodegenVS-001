@@ -1981,11 +1981,12 @@ LNBEGf	DFB 0
 *** Write comment
 WCM1	MovaW ADR1,ADR1V
 	MovaB LNBEGf,1
+
 	FADR1A
 	STA ANFV
 	DEC LNBEGf
 	MovaW ADR1V,ADR1
-
+*	MESSAGE
 
 	LDA ANf
 	BEQ skip
@@ -2008,22 +2009,20 @@ WCM1	MovaW ADR1,ADR1V
 	MovaW ADR1,ADR1V
 
 skip	LDA ANf
-	BNE WC16
+	BNE skip
 
-*	LDA PREPf	on error show address not working
-*	BNE +
-	LDA FG3
-	BPL WC17
+	  LDA FG3
+	  BPL WC17
 
-+	CKJLTL
-	BCC WC17
+	    CKJLTL
+	    BCC WC17
 
-	PTHW
-	PutS \ /\
-	PRL
+		PTHW
+		PutS \ /\
+		PRL
 WC17	RTS
 *** SCTP '&' or '@'
-WC16	LDY ADR1OF
+skip	LDY ADR1OF
 	DEY
 	LDA (ADR1),Y
 	STA SCTP
@@ -2032,14 +2031,14 @@ WC16	LDY ADR1OF
 	  CMP '@'
 	  BNE WC18
 +	LDA HIF1
-	BEQ WC17
+	BEQ WC17		rts
 
 WC18	LDA FG3
 	BPL +
 	
 	  JMP LADNM
 
-+	PutS \*\
++	PutS \*\		'*' indicates record
 	LDA ANf
 	ifPL
 	  CKJLTL
@@ -3048,156 +3047,125 @@ FL1NF	LDA ANf
 FLA	MovlB ANf,0
 	STA PVA+1
 	STA SEF
-	STA CANDPTR	new (needed)
-	STA CANDPTR+1	new (needed)
+	STA CANDPTR
+	STA CANDPTR+1
 *** long loop
 loop	LDA SCTP
 	CMP ']'
-	BNE +
+	BNE notConst
 *** Check constant is one byte
-	  LDA AD+1
-	  BEQ skip
-	    LDY #$13	Error- VALUE>BYTE
-	    BNE CONSTERR
-
-skip	  CKCONSTY
-	  LBNE NOTF	if next symbol not a constant
-
-+	CA1MX
-	  BCC +
-	  LBEQ NOTF1
-	  LBCS FLAMISS	new
-
-	    LDY #$33
-CONSTERR	    JMP IOERR
-*** SKAw == (ADR1)?
-+	  LDY #1
-	  LDA (ADR1),Y
-	  CMP SKA+1
-	  BCC FLOF
-	    BEQ LOW
-	    BCS FLAMISS	new
-*** Y=0
-LOW	  DEY		Y = #0
-	  LDA (ADR1),Y
-	  CMP SKA
-	  LBEQ FLND	new
-	  BCS FLAMISS	new
-*** Find positive offset	new
+	LDA AD+1
+	BEQ +
+	LDY #$13	Error- VALUE>BYTE
+CONSTERR	JMP IOERR
++	CKCONSTY
+	LBNE NOTF	if next symbol not a constant
+notConst	CA1MX
+	BCC compare
+	LBEQ NOTF1
+	LBCS FLAMISS
+*	    LDY #$33
+compare	LDY #1
+	LDA (ADR1),Y
+	CMP SKA+1
+	BCC FLOF
+	BNE FLAMISS
+	DEY
+	LDA (ADR1),Y
+	CMP SKA
+	BEQ FLND
+	BCS FLAMISS
+*** Find positive offset
 FLOF	MovaW PVA,ADR1		save current ADR1
 .if DFB_ADJUST
-	  LDA DFBf		ignore positive offset
-	  BNE FLOFSK
-.endif	  
-	  LDY #2
-	  LDA (ADR1),Y		offset
-	  BMI FLOFSK		negative offset
-	  BEQ FLOFSK		zero offset
-
-*** Check entry type	new
-	  LDY #3
-	  LDA (ADR1),Y		entry length
-	  CMP #5
-	  BEQ FLOFSK		sectype only
-	  INY			#4
-	  LDA (ADR1),Y
-	  CMP ';'
-	  BEQ FLOFSK		comment only
-
+	LDA DFBf		ignore positive offset
+	BNE next
+.endif
+	LDY #2
+	LDA (ADR1),Y		offset
+	BMI next		negative offset
+	BEQ next		zero offset
+*** Check entry type
+	LDY #3
+	LDA (ADR1),Y		entry length
+	CMP #5
+	BEQ next		sectype only
+	INY			#4
+	LDA (ADR1),Y
+	CMP ';'
+	BEQ next		comment only
 *** Calculate SKA - entry address
-	  LDY #0
-	  SEC
-	  LDA SKA
-	  SBC (ADR1),Y
-	  TAX
-	  INY			#1
-	  LDA SKA+1
-	  SBC (ADR1),Y
-	  BNE FLOFSK		difference > 255
-
+	LDY #0
+	SEC
+	LDA SKA
+	SBC (ADR1),Y
+	TAX
+	INY			#1
+	LDA SKA+1
+	SBC (ADR1),Y
+	BNE next		difference > 255
 *** Compare difference with permitted positive offset
-	  TXA
-	  INY			#2
-	  CMP (ADR1),Y
-	  BCC FLOFSV
-	  BNE FLOFSK
-
+	TXA
+	INY			#2
+	CMP (ADR1),Y
+	BCC saveCand
+	BNE next
 *** Remember candidate
-FLOFSV	  MovaW CANDPTR,ADR1	remember candidate entry
-
+saveCand	MovaW CANDPTR,ADR1	remember candidate entry
 *** Advance to next entry
-FLOFSK	  LDY #3
-	  LDA (ADR1),Y		entry length
-	  CLC
-	  ADC ADR1		add it to ADR1
-	  STA ADR1
-	  LDA ADR1+1
-	  LBCC loop
-	    INC ADR1+1
-	    JMP loop
-
-*** address found
-
-* EXACTMATCH
-*FLACAND	JMP FLND
-
-
+next	LDY #3
+	LDA (ADR1),Y		entry length
+	CLC
+	ADC ADR1		add it to ADR1
+	STA ADR1
+	BCC +
+	INC ADR1+1
++	JMP loop
 *** Address passed SKA or table limit
 FLAMISS	LDA CANDPTR
 	ORA CANDPTR+1
 	BEQ NOTF
 	JMP FLUSE
-
 *** End of table
 NOTF1	LDA CANDPTR
 	ORA CANDPTR+1
 	BEQ NOTF2
 	JMP FLUSE
-
 NOTF2	INC SEF
 	BNE NOTF
-
 *** Select saved candidate
 FLUSE	MovaW PVA,CANDPTR
 	MovlB ANf,0
 	RTS
-
 *** address found
+* EXACTMATCH
+*FLACAND	JMP FLND
 FLND	LDY #4
 	LDX #0
-*** sec type char only?
-loop	LDA TypTab,X
-	BEQ notTyCH	end of TypTab: char not found
-
-	  INX
-	  CMP (ADR1),Y
-	  BNE loop
-
-	   INC ANf	ANf is 1 if no label in entry
-	   BNE +		jmp
-
-notTyCH	MovlB ANf,128	( dec ANf. ANf is MI if label in entry
-
-+	DEY		Y=3
-	LDA (ADR1),Y	
+typloop	LDA TypTab,X
+	BEQ noTyp	end of TypTab: char not found
+	INX
+	CMP (ADR1),Y
+	BNE typloop
+	INC ANf		ANf is 1 if no label in entry
+	BNE gotLen
+noTyp	MovlB ANf,128	ANf is MI if label in entry
+gotLen	DEY		Y=3
+	LDA (ADR1),Y
 	TAY
 	STY ADR1OF	Y=ADR1OF
-
 .if EXACTMATCH
 *      .if DFB_ADJUST
 *          LDA DFBf
 *          BNE NOTF             ; DFB: exact entry has priority
 *        .endif
-
-        LDA ANf
-        BMI NOTF               ; exact entry has a label
-
-        LDA CANDPTR
-        ORA CANDPTR+1
-        BEQ NOTF
-        JMP FLUSE              ; use positive-offset candidate
+	LDA ANf
+	BMI NOTF		exact entry has a label
+	LDA CANDPTR
+	ORA CANDPTR+1
+	BEQ NOTF
+	JMP FLUSE		use positive-offset candidate
 .endif
-	
 NOTF	LDA ANf		not found:0, label:1, no label:128
 	RTS
 ******************************************
@@ -3345,45 +3313,7 @@ skip	  MovaB ADR1+1,SYMTAB	adr1 = symtab
 	FNDEPZ
 
 
-.define NEWF_ADR1A 0
-.if NEWF_ADR1A	
 *** CKD000, search for SKA in symbol table
-FADR1A	LDA SKA
-	PHA
-	LDA SKA+1
-	PHA
-
-	CKD000
-	BCC +
-
-	MovlW SKA,NMIST
-	JSR FSEARCH
-	BEQ FLAERR
-
-	LDY #3
-	CLC
-	LDA ADR1
-	ADC (ADR1),Y
-	STA ADR1
-	BCC +
-
-	INC ADR1+1
-
-+	PLA
-	STA SKA+1
-	PLA
-	STA SKA
-
-	JSR FSEARCH
-	RTS
-
-FSEARCH LDA LNBEGf
-	BEQ +
-*	FNDEPZ			no effect
-	JMP FLineA
-+	JMP FLA
-
-.else
 FADR1A	LDA SKA			push ska
 	PHA
 	LDA SKA+1
@@ -3413,7 +3343,7 @@ FADR1A	LDA SKA			push ska
 	FLA
 	
 	RTS
-.endif
+
 *** Need D40F/<SYMBOL>
 FLAERR	LDY #$D
 JIOERR	JMP IOERR
@@ -5406,14 +5336,15 @@ ANOfst	MovaW SKAV,SKA
 	LDY #1
 	LDA (PVA),Y
 	TAX		X=PVA+1
+	
 	INY		#2
 	LDA (PVA),Y	offset
 	BMI MiANof
 
 	LDY #0
 	CLC
-	ADC (PVA),Y
-	TAY
+	ADC (PVA),Y	offset + PVA lo
+	TAY		in Y
 	BCC +
 
 	INX
@@ -6428,18 +6359,24 @@ MESSAGE PHP
         MovaW SAVV3,SKA
         MovaB SAVV4,ANf
 
-        PutS \ B=\
+	PRL
+
+        PutS \ BYT=\
         PutB BYT
-        PutS \ D=\
+        PutS \ DFBf=\
         PutB DFBf
+        PutS \ ANf=\
+        PutB ANf
+        PutS \ AOf=\
+        PutB AOf
+        
         PRL
 
         PutS \ SKA=\
         PutW SKA
         PutS \ SKAV=\
         PutW SKAV
-        PutS \ ANf=\
-        PutB ANf
+
         PRL
 
         PutS \ PVA=\
@@ -6448,8 +6385,7 @@ MESSAGE PHP
         PutW PVAV
         PutS \ ADR1=\
         PutW ADR1
-        PutS \ AOf=\
-        PutB AOf
+
         PRL
 
         MovaW BYT,SAVV1
