@@ -466,7 +466,7 @@ ODF	DFB 0
 TBMP	DFB 0,$40,$20,$10,$08
 BGFG	DFB 1
 LODAUTFG DFB 0
-DFBf	DFB 0
+
 **************************************
 BEG	CLD
 
@@ -663,7 +663,6 @@ APLOOP	LDX STKV
 +	MovlB HILOFG,0
 	STA LBf
 	STA J9FG
-	STA DFBf
 	LDA FLFG
 	BEQ +
 
@@ -1052,13 +1051,12 @@ cont	INCADRw
 TXTD	RTS
 
 
-.define NEW_DFB 0
+.define NEW_DFB 0		ready to work on better version
 .if NEW_DFB
-DFBCNT	DFW 0
+DFBCNT	DFW 0		for new version
 *** DFB Character
 DFBty	MovaB TCT,DFBLEN	length of DFB-sequence
 DFBT1	DecW ADR
-	MovlB DFBf,1
 	PTDFB
 DFBloop	LDA SCTP
 	CMP '#'
@@ -1100,7 +1098,6 @@ DFBchD  RTS
 *** DFB Character
 DFBty	MovaB TCT,DFBLEN	length of DFB-sequence
 DFBT1	DecW ADR
-	MovlB DFBf,1
 	PTDFB
 DFBloop	LDA SCTP
 	CMP '#'
@@ -3008,10 +3005,7 @@ FL1NF1	INC SEF
 FL1NF	LDA ANf
 	RTS
 
-.define NEWFLA 1
-.define DFB_ADJUST 1
 
-.if NEWFLA
 
 *** Find Label address SKA in symtab. Not found:0, label:1, no label:128
 FLA	MovlB ANf,0
@@ -3122,178 +3116,23 @@ gotLen	DEY		Y=3
 	TAY
 	STY ADR1OF	Y=ADR1OF
 
-	LDA ANf
-	CMP #1
-	BNE noForce
 
-noForce
-.if EXACTMATCH
-
+* EXACTMATCH
+noForce	LDA SCTP
+	CMP '#'		DFB type
+	BEQ NOTF
+	
 	LDA ANf
 	BMI NOTF		exact entry has a label -> reject
 	LDA CANDPTR
 	ORA CANDPTR+1
 	BEQ NOTF
 	JMP FLUSE		use positive-offset candidate
-.endif
+
 NOTF	LDA ANf		not found:0, label:1, no label:128
 	RTS
 ******************************************
-.else
-*** Find Label address SKA in symtab. Not found:0, label:1, no label:128
-FLA	MovlB ANf,0
-	STA PVA+1
-	STA SEF
-	STA CANDPTR
-	STA CANDPTR+1
-*** long loop
-loop	LDA SCTP
-	CMP ']'
-	BNE +
-*** Check constant is one byte
-	  LDA AD+1
-	  BEQ skip
-	    LDY #$13	VALUE>BYTE
-	    BNE CONSTERR
 
-skip	  CKCONSTY
-	  LBNE NOTF	if next symbol not a constant
-
-+	CA1MX
-	  BCC +
-	  LBEQ NOTF1
-	  LBCS FLAMISS
-
-	    LDY #$33
-CONSTERR	    JMP IOERR
-*** SKAw == (ADR1)?
-+	  LDY #1
-	  LDA (ADR1),Y
-	  CMP SKA+1
-	  BCC FLOF
-	    BEQ LOW
-	    BCS FLAMISS
-*** Y=0
-LOW	  DEY		Y = #0
-	  LDA (ADR1),Y
-	  CMP SKA
-	  BEQ FLACAND
-	  BCS FLAMISS
-*** Find positive offset
-FLOF	  MovaW PVA,ADR1		save current ADR1
-	  LDY #2
-	  LDA (ADR1),Y		offset
-	  BMI FLOFSK		negative offset
-	  BEQ FLOFSK		zero offset
-
-*** Check entry type
-	  LDY #3
-	  LDA (ADR1),Y		entry length
-	  CMP #5
-	  BEQ FLOFSK		sectype only
-	  INY			#4
-	  LDA (ADR1),Y
-	  CMP ';'
-	  BEQ FLOFSK		comment only
-
-*** Calculate SKA - entry address
-	  LDY #0
-	  SEC
-	  LDA SKA
-	  SBC (ADR1),Y
-	  TAX
-	  INY			#1
-	  LDA SKA+1
-	  SBC (ADR1),Y
-	  BNE FLOFSK		difference > 255
-
-*** Compare difference with permitted positive offset
-	  TXA
-	  INY			#2
-	  CMP (ADR1),Y
-	  BCC FLOFSV
-	  BNE FLOFSK
-
-*** Remember candidate
-FLOFSV	  MovaW CANDPTR,ADR1	remember candidate entry
-
-*** Advance to next entry
-FLOFSK	  LDY #3
-	  LDA (ADR1),Y		entry length
-	  CLC
-	  ADC ADR1		add it to ADR1
-	  STA ADR1
-	  LDA ADR1+1
-	  LBCC loop
-	    INC ADR1+1
-	    JMP loop
-
-*** address found
-FLACAND
-.if EXACTMATCH
-	JMP FLND
-.else
-	LDA CANDPTR
-	ORA CANDPTR+1
-	BEQ FLND
-	JMP FLUSE
-.endif
-
-*** Address passed SKA or table limit
-FLAMISS	LDA CANDPTR
-	ORA CANDPTR+1
-	BEQ NOTF
-	JMP FLUSE
-
-*** End of table
-NOTF1	LDA CANDPTR
-	ORA CANDPTR+1
-	BEQ NOTF2
-	JMP FLUSE
-
-NOTF2	INC SEF
-	BNE NOTF
-
-*** Select saved candidate
-FLUSE	MovaW PVA,CANDPTR
-	MovlB ANf,0
-	RTS
-
-*** address found
-FLND	LDY #4
-	LDX #0
-*** sec type char only?
-loop	LDA TypTab,X
-	BEQ notTyCH	end of TypTab: char not found
-
-	  INX
-	  CMP (ADR1),Y
-	  BNE loop
-
-	   INC ANf	ANf is 1 if no label in entry
-	   BNE +		jmp
-
-notTyCH	MovlB ANf,128	( dec ANf. ANf is MI if label in entry
-
-+	DEY		Y=3
-	LDA (ADR1),Y	
-	TAY
-	STY ADR1OF	Y=ADR1OF
-	
-.if EXACTMATCH
-	LDA ANf
-	BMI NOTF		exact address has a label
-
-	LDA CANDPTR
-	ORA CANDPTR+1
-	BEQ NOTF
-	JMP FLUSE
-.endif	
-	
-NOTF	LDA ANf		not found:0, label:1, no label:128
-	RTS
-******************************************
-.endif
 	
 * $D000 to $D7FF, write-only table
 WRonlyTB	DFB 140,141,142,153,157
@@ -6401,8 +6240,6 @@ MESSAGE PHP
 
         PutS \ BYT=\
         PutB BYT
-        PutS \ DFBf=\
-        PutB DFBf
         PutS \ ANf=\
         PutB ANf
         PutS \ AOf=\
