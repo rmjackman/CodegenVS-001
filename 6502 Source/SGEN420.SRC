@@ -7,7 +7,7 @@
 * ATMAS-II compatible Source code
 * Assemble using the CODEGEN Macro ASSEMBLER for PC
 *
-.define W1_DD 1	
+.define W1_DD 0	
 .define COLORS 1		keys: !" $% ()
 .define SGENSMB 1		autoload SCGEN420.SMB instead of AUTOLOAD.SMB
 
@@ -376,7 +376,7 @@ adjND	RTS
 
 
 
-*segment 2200 4C0F
+*segment 2200 4C0A
 
 *Display list $4C20
 *SAVMSK $4C40 to $4FFF (screen RAM)
@@ -3023,12 +3023,11 @@ loop	LDA SCTP
 	LDY #$13	Error- VALUE>BYTE
 CONSTERR	JMP IOERR
 +	CKCONSTY
-	LBNE NOTF	if next symbol not a constant
+	LBNE NOTF
 notConst	CA1MX
 	BCC compare
 	LBEQ NOTF1
 	LBCS FLAMISS
-*	    LDY #$33
 compare	LDY #1
 	LDA (ADR1),Y
 	CMP SKA+1
@@ -3040,18 +3039,17 @@ compare	LDY #1
 	BEQ FLND
 	BCS FLAMISS
 *** Find positive offset
-FLOF	MovaW PVA,ADR1		save current ADR1
-
+FLOF	MovaW PVA,ADR1
 	LDY #2
 	LDA (ADR1),Y		offset
-	BMI next		negative offset
-	BEQ next		zero offset
+	BMI next
+	BEQ next
 *** Check entry type
 	LDY #3
 	LDA (ADR1),Y		entry length
 	CMP #5
 	BEQ next		sectype only
-	INY			#4
+	INY
 	LDA (ADR1),Y
 	CMP ';'
 	BEQ next		comment only
@@ -3061,23 +3059,22 @@ FLOF	MovaW PVA,ADR1		save current ADR1
 	LDA SKA
 	SBC (ADR1),Y
 	TAX
-	INY			#1
+	INY
 	LDA SKA+1
 	SBC (ADR1),Y
 	BNE next		difference > 255
 *** Compare difference with permitted positive offset
 	TXA
-	INY			#2
+	INY
 	CMP (ADR1),Y
 	BCC saveCand
 	BNE next
-*** Remember candidate
-saveCand	MovaW CANDPTR,ADR1	remember candidate entry
+saveCand	MovaW CANDPTR,ADR1
 *** Advance to next entry
 next	LDY #3
-	LDA (ADR1),Y		entry length
+	LDA (ADR1),Y
 	CLC
-	ADC ADR1		add it to ADR1
+	ADC ADR1
 	STA ADR1
 	BCC +
 	INC ADR1+1
@@ -3099,37 +3096,31 @@ FLUSE	MovaW PVA,CANDPTR
 	MovlB ANf,0
 	RTS
 *** address found
-* EXACTMATCH
-*FLACAND	JMP FLND
 FLND	LDY #4
 	LDX #0
 typloop	LDA TypTab,X
-	BEQ noTyp	end of TypTab: char not found
+	BEQ noTyp
 	INX
 	CMP (ADR1),Y
 	BNE typloop
-	INC ANf		ANf is 1 if no label in entry
+	INC ANf		ANf=1 if no label
 	BNE gotLen
-noTyp	MovlB ANf,128	ANf is MI if label in entry
-gotLen	DEY		Y=3
+noTyp	MovlB ANf,128	ANf=MI if label present
+gotLen	DEY
 	LDA (ADR1),Y
 	TAY
-	STY ADR1OF	Y=ADR1OF
-
-
-* EXACTMATCH
-noForce	LDA SCTP
+	STY ADR1OF
+*** DFB exact match has priority
+	LDA SCTP
 	CMP '#'		DFB type
 	BEQ NOTF
-	
 	LDA ANf
-	BMI NOTF		exact entry has a label -> reject
+	BMI NOTF		has label -> reject
 	LDA CANDPTR
 	ORA CANDPTR+1
 	BEQ NOTF
 	JMP FLUSE		use positive-offset candidate
-
-NOTF	LDA ANf		not found:0, label:1, no label:128
+NOTF	LDA ANf		0=not found, 1=no label, 128=has label
 	RTS
 ******************************************
 
@@ -4414,7 +4405,7 @@ OPF1	LDA SMB,Y	".SMB" or ".SRC"
 	BNE OPF1
 
 
-.define FL_NAME 1 	show filename
+.define FL_NAME 0 	show filename
 
 .if FL_NAME
 	LDA LS		not P:
@@ -6216,14 +6207,7 @@ SAVV3	DFW 0
 SAVV4	DFW 0
 SAVV5   DFW 0
 
-        ORG $600
-        RTS
-
-SAVV1   DFW 0
-SAVV2   DFW 0
-SAVV3   DFW 0
-SAVV4   DFW 0
-
+ 
 MESSAGE PHP
         PHA
         TXA

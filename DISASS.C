@@ -1007,6 +1007,7 @@ void adnmw2(uint16_t ska) {
 	uint16_t offset = 0;
 	int prev = -1;
 	int next = -1;
+	int exact = -1;
 
 #if WRITE_ONLY_SYMBOL
 	bool hw_addr = ska >= 0xD000 && ska < 0xD800 &&
@@ -1021,7 +1022,7 @@ void adnmw2(uint16_t ska) {
 	bool write_access = hw_addr && wr_only_opc_xxxx_flg;
 #endif
 
-	isav = symtab_init; 
+	isav = symtab_init;
 
 	for (i = symtab_init; i < symnum; i++) {
 
@@ -1038,21 +1039,31 @@ void adnmw2(uint16_t ska) {
 		}
 #endif
 
+		/* Exact address match */
+		if (sss[i].symadr == ska) {
+			if (exact < 0)
+				exact = i;
+		}
+
+		/* Positive offset candidate */
 		if (sss[i].symadr <= ska) {
-			if (prev < 0 || sss[i].symadr > sss[prev].symadr)
+			if (sss[i].ofst >= 1 &&
+				(prev < 0 || sss[i].symadr > sss[prev].symadr))
 				prev = i;
 		}
 		else {
+			/* Negative offset candidate */
 			if (next < 0 || sss[i].symadr < sss[next].symadr)
 				next = i;
 		}
 	}
 
-	if (prev >= 0 && sss[prev].symadr == ska &&
-		(label_equ_flg == 0 || sss[prev].symtyp == '{')) {
+	/* Exact address match has priority */
+	if (exact >= 0 &&
+		(label_equ_flg == 0 || sss[exact].symtyp == '{')) {
 
-		isav = prev;
-		pts(sss[prev].symbol);
+		isav = exact;
+		pts(sss[exact].symbol);
 		return;
 	}
 
